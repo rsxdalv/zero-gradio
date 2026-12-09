@@ -87,6 +87,8 @@ def output_value(c: dict, n: int, stage: int, received):
         return [[n, stage], [3, 4]]
     if t == "state":
         return n * 100 + stage  # carried to the next call, which shows it in `received`
+    if t in ("row", "column", "group", "accordion", "tabs", "tabitem", "form"):
+        return {"__type__": "update", "visible": True}  # a layout block can only be updated, not given a value
     return None
 
 
@@ -97,7 +99,9 @@ def input_value(c: dict, k: int, upload):
     if t in ("textbox", "code", "markdown"):
         return f"stub text {k}"
     if t == "number":
-        return k + 1
+        lo, hi = p.get("minimum"), p.get("maximum")
+        v = k + 1 if lo is None else lo + k
+        return min(v, hi) if hi is not None else v
     if t == "slider":
         lo, hi = p.get("minimum", 0), p.get("maximum", 100)
         return lo if k == 0 else hi
@@ -114,7 +118,7 @@ def input_value(c: dict, k: int, upload):
     if t == "image":
         return upload("png")
     if t == "file":
-        f = upload("txt")
+        f = upload(file_kind(p.get("file_types")))
         return [f] if p.get("file_count") == "multiple" else f
     if t == "dataframe":
         return {"headers": ["a", "b"], "data": [[1, 2], [3 + k, 4]]}
@@ -131,6 +135,17 @@ def effective(comp: dict, v):
         eff = {k: x for k, x in v.items() if k != "__type__" and (k == "value" or wc.norm(x) != wc.norm(props.get(k)))}
         return wc.norm(eff)
     return wc.norm({"value": v})
+
+
+def file_kind(types) -> str:
+    """What to upload for a File that accepts `types` (extensions like ".npz", or kinds like "audio"): a file that is allowed."""
+    for t in types or []:
+        t = str(t)
+        if t.startswith("."):
+            return t
+        if t in ("audio", "image", "video", "text"):
+            return {"audio": "wav", "image": "png", "video": "mp4", "text": "txt"}[t]
+    return "txt"
 
 
 def comparable(args):
@@ -260,7 +275,12 @@ def main() -> None:
                 time.sleep(0.1)
 
         def upload(kind: str) -> dict:
-            path = wc.make_file(kind, ROOT) if not os.path.exists(os.path.join(ROOT, f"sample.{kind}")) else os.path.join(ROOT, f"sample.{kind}")
+            if kind.startswith("."):  # a file with that extension, whatever is in it
+                path = os.path.join(ROOT, f"sample{kind}")
+                with open(path, "wb") as f:
+                    f.write(b"stub\n")
+            else:
+                path = wc.make_file(kind, ROOT) if not os.path.exists(os.path.join(ROOT, f"sample.{kind}")) else os.path.join(ROOT, f"sample.{kind}")
             with open(path, "rb") as f:
                 r = client.post("/gradio_api/upload", files={"files": (os.path.basename(path), f.read())})
             r.raise_for_status()
