@@ -36,10 +36,58 @@ class StubValue:
         return ""
 
 
+class Permissive(StubValue):
+    """The fallback when a build trips over a strict StubValue (calling it, adding to it): callable, arithmetic-tolerant.
+    A callable `value=` makes Gradio register a page-load event, so a result built this way may show an `implicit-load` that is the stub's."""
+
+    def __call__(self, *a, **k):
+        return Permissive()
+
+    def __getattr__(self, name):
+        if name.startswith("__") and name.endswith("__"):
+            raise AttributeError(name)
+        return Permissive()
+
+    def __getitem__(self, k):
+        return Permissive()
+
+    def __len__(self):
+        return 0
+
+    def __contains__(self, x):
+        return False
+
+    def __int__(self):
+        return 0
+
+    def __float__(self):
+        return 0.0
+
+    def __index__(self):
+        return 0
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def _op(self, other):
+        return Permissive()
+
+    __add__ = __radd__ = __sub__ = __rsub__ = __mul__ = __rmul__ = __truediv__ = __rtruediv__ = __mod__ = __rmod__ = __floordiv__ = _op
+    __lt__ = __le__ = __gt__ = __ge__ = lambda self, o: False
+
+
+MODE = "strict"
+
+
 class Stub(types.ModuleType):
     __path__: list = []
 
     def __getattr__(self, name):
+        if name == "__version__":
+            return "0.0.0"
         if name.startswith("__") and name.endswith("__"):
             raise AttributeError(name)
         v = Stub(f"{self.__name__}.{name}")
@@ -47,7 +95,7 @@ class Stub(types.ModuleType):
         return v
 
     def __call__(self, *a, **k):
-        return StubValue()
+        return Permissive() if MODE == "permissive" else StubValue()
 
     def __mro_entries__(self, bases):
         return (object,)

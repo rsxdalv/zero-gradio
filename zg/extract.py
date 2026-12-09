@@ -9,6 +9,7 @@ import importlib
 import json
 import os
 import sys
+import tempfile
 import time
 import traceback
 
@@ -20,6 +21,7 @@ os.environ.pop("TTS_CORE_URL", None)
 
 def main(pkg: str, out: str) -> None:
     t0 = time.time()
+    os.chdir(tempfile.mkdtemp(prefix="zg-"))  # relative paths an extension writes or reads land in a scratch folder
     res: dict = {"package": pkg, "ok": False}
     try:
         import gradio as gr  # first: Gradio's own optional imports must fail normally
@@ -32,7 +34,12 @@ def main(pkg: str, out: str) -> None:
                 importlib.import_module(lib)
             except Exception:  # noqa: BLE001 - not installed is fine
                 pass
+        stubs.MODE = os.environ.get("ZG_STUB_MODE", "strict")
+        res["stub_mode"] = stubs.MODE
         stubs.install()
+        import env
+
+        env.install()
         res["gradio"] = getattr(gr, "__version__", "?")
         mod = importlib.import_module(f"{pkg}.main")
         entry = getattr(mod, "extension__tts_generation_webui")
@@ -48,6 +55,9 @@ def main(pkg: str, out: str) -> None:
         import stubs
 
         res["stubbed"] = list(stubs.STUBBED)
+        import env
+
+        res["env_fakes"] = list(env.LOG)
     except Exception:  # noqa: BLE001
         res["stubbed"] = []
     res["seconds"] = round(time.time() - t0, 2)

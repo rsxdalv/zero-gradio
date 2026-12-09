@@ -16,8 +16,8 @@ import census  # noqa: E402
 import compare  # noqa: E402
 
 
-def build(pkg, pythonpath, out, timeout):
-    env = {**os.environ, "PYTHONPATH": os.pathsep.join(pythonpath), "PYTHONDONTWRITEBYTECODE": "1", "HF_HUB_OFFLINE": "1"}
+def build(pkg, pythonpath, out, timeout, mode="strict"):
+    env = {**os.environ, "ZG_STUB_MODE": mode, "PYTHONPATH": os.pathsep.join(pythonpath), "PYTHONDONTWRITEBYTECODE": "1", "HF_HUB_OFFLINE": "1"}
     env.pop("TTS_CORE_URL", None)
     try:
         subprocess.run([sys.executable, os.path.join(HERE, "extract.py"), pkg, out], env=env, capture_output=True, text=True, timeout=timeout)
@@ -56,9 +56,20 @@ def main():
     c0 = census.census(scan, table)
 
     # L1: build under real Gradio, then under the shim
-    real = build(a.package, [a.host_dir, a.ext_dir], os.path.join(a.out, "real.json"), a.timeout)
-    shim = build(a.package, [shim_dir, a.host_dir, a.ext_dir], os.path.join(a.out, "shim.json"), a.timeout)
+    # absolute paths: the build runs in a scratch working directory
+    a.ext_dir, a.host_dir, a.out = (os.path.abspath(p) for p in (a.ext_dir, a.host_dir, a.out))
+    shim_dir = os.path.join(a.host_dir, "tts_webui", "zero_gradio", "shim")
+    both = lambda mode: (
+        build(a.package, [a.host_dir, a.ext_dir], os.path.join(a.out, "real.json"), a.timeout, mode),
+        build(a.package, [shim_dir, a.host_dir, a.ext_dir], os.path.join(a.out, "shim.json"), a.timeout, mode),
+    )
+    real, shim = both("strict")
+    # a strict stub value is not callable and has no arithmetic: a build that tripped on one is retried, on both sides, with permissive ones
+    if any("StubValue" in (x.get("error") or {}).get("message", "") or "StubValue" in (x.get("error") or {}).get("type", "") for x in (real, shim)):
+        real, shim = both("permissive")
     l1 = compare.compare(real, shim)
+    l1["stub_mode"] = real.get("stub_mode")
+    l1["env_fakes"] = sorted(set(real.get("env_fakes", [])) | set(shim.get("env_fakes", [])))
     result = {
         "package": a.package,
         "gradio": real.get("gradio"),

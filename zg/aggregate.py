@@ -26,7 +26,7 @@ def main(src, out):
             gaps[k] += 1
     L = [f"# zero-gradio matrix: {len(rows)} extensions", "", "## L1 build parity (real Gradio vs shim, no handler run)", ""]
     L += [f"- **{k}**: {v}" for k, v in sorted(verdicts.items(), key=lambda kv: (-kv[1], kv[0]))]
-    L += ["", "## Per extension", "", "| extension | bundled | L1 | components real/shim | events real/shim | implicit load real/shim | L0: names the shim lacks | first problem |", "|---|---|---|---|---|---|---|---|"]
+    L += ["", "## Per extension", "", "| extension | bundled | L1 | components real/shim | events real/shim | implicit load real/shim | L0: names the shim lacks | built with | first problem |", "|---|---|---|---|---|---|---|---|---|"]
     for r in sorted(rows, key=lambda r: (r["l1"]["verdict"], r["package"])):
         l1, c = r["l1"], r["l1"].get("counts") or {}
         prob = ""
@@ -36,10 +36,11 @@ def main(src, out):
             e = l1["shim_error"]; prob = f"shim: {e['type']}: {e['message'][:80]}"
         elif l1["diffs"]:
             prob = l1["diffs"][0][:100]
+        built = f"{l1.get('stub_mode') or '-'} stubs:{len(l1.get('stubbed') or [])} fakes:{len(l1.get('env_fakes') or [])}"
         pair = lambda k: "/".join(map(str, c[k])) if k in c else ""
-        L.append("| {} | {} | {} | {} | {} | {} | {} | {} |".format(
+        L.append("| {} | {} | {} | {} | {} | {} | {} | {} | {} |".format(
             short(r["package"]), "yes" if r.get("bundled_ui") else "", l1["verdict"], pair("components"), pair("dependencies"),
-            pair("implicit_load"), ", ".join(r["l0"]["unsupported_names"]) or "-", prob.replace("|", "\\|")))
+            pair("implicit_load"), ", ".join(r["l0"]["unsupported_names"]) or "-", built, prob.replace("|", "\\|")))
     L += ["", "## Names the shim lacks, by number of extensions that use them", ""]
     L += [f"- `{k}`: {v}" for k, v in sorted(gaps.items(), key=lambda kv: (-kv[1], kv[0]))] or ["- none"]
     d = collections.Counter()
