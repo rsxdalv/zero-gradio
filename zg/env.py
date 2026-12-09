@@ -19,6 +19,17 @@ def _note(s: str) -> None:
         LOG.append(s)
 
 
+class _Doc(dict):
+    """What a missing JSON file reads as: empty, and any key is another empty document (so `cfg["model"]["x"]` builds)."""
+
+    def __missing__(self, key):
+        return _Doc()
+
+
+class _FakeFile(io.StringIO):
+    _zg_fake = True
+
+
 class _Dist:
     version = "0.0.0"
     metadata = {"Name": "fake", "Version": "0.0.0"}
@@ -82,10 +93,15 @@ def install() -> None:
         except FileNotFoundError:
             if isinstance(file, (str, bytes, os.PathLike)) and not any(c in mode for c in "wax+"):
                 _note(f"open({os.fspath(file)})")
-                return io.BytesIO(b"") if "b" in mode else io.StringIO("{}")
+                return io.BytesIO(b"") if "b" in mode else _FakeFile("{}")
             raise
 
     builtins.open = open_
+
+    import json
+
+    real_load = json.load
+    json.load = lambda fp, *a, **k: _Doc() if getattr(fp, "_zg_fake", False) else real_load(fp, *a, **k)
 
     try:
         import huggingface_hub as hh
