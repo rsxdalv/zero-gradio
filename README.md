@@ -10,11 +10,12 @@ The plan, the definition of "perfect" and the milestones are in [docs/PLAN.md](d
 | L0 | surface census (static, AST): every Gradio name an extension uses is in `spec/supported.json` | `zg/scan.py`, `zg/census.py` |
 | L1 | build parity: the config real Gradio builds equals the shim's | `zg/extract.py`, `zg/compare.py` |
 | L2 | wire parity: every component type's `preprocess` / `postprocess` against the shim's `_from_wire` / `_to_wire`, plus which wire-relevant configurations the catalog uses that no case covers | `zg/wire_*.py` |
-| L3–L6 | runtime parity with stubbed handlers, page parity, handler contract, renderer | planned |
+| L3 | runtime parity: every handler replaced by a stub, the same calls on real Gradio (the browser's queue protocol) and the shim, answers, notices, progress and streamed parts compared | `zg/l3_*.py` |
+| L4–L6 | page parity, handler contract, renderer | planned |
 
 ## State
 
-Last matrix (2026-12-09, shim from `rsxdalv/TTS-WebUI` branch `claude/tender-darwin-4hy97a`): **55 of 55 buildable extensions pass L1**, 19 catalog entries have no public repo.
+Last matrix (2026-12-09, shim from `rsxdalv/TTS-WebUI` branch `claude/tender-darwin-4hy97a`): **55 of 55 buildable extensions pass L1; 51 pass L3 and 4 have no handlers (918 calls compared); L2 agrees on 44 of 46 cases with 2 known differences**. 19 catalog entries have no public repo.
 Run the workflow with `host_ref` set to the TTS-WebUI ref whose shim you want to test; the nightly run uses `main`.
 
 ## The matrix (CI)
