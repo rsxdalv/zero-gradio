@@ -25,6 +25,13 @@ def main(pkg: str, out: str) -> None:
         import gradio as gr  # first: Gradio's own optional imports must fail normally
         import stubs
 
+        # what real Gradio imports eagerly, the shim does not: load the installed ones now, or a stub would answer when
+        # tqdm (IPython), fastapi (email_validator) and friends look for their optional imports later
+        for lib in ("tqdm", "tqdm.auto", "fastapi", "pydantic", "uvicorn", "requests", "httpx", "PIL", "numpy", "huggingface_hub"):
+            try:
+                importlib.import_module(lib)
+            except Exception:  # noqa: BLE001 - not installed is fine
+                pass
         stubs.install()
         res["gradio"] = getattr(gr, "__version__", "?")
         mod = importlib.import_module(f"{pkg}.main")
