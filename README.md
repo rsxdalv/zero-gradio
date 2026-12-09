@@ -9,7 +9,8 @@ The plan, the definition of "perfect" and the milestones are in [docs/PLAN.md](d
 |---|---|---|
 | L0 | surface census (static, AST): every Gradio name an extension uses is in `spec/supported.json` | `zg/scan.py`, `zg/census.py` |
 | L1 | build parity: the config real Gradio builds equals the shim's | `zg/extract.py`, `zg/compare.py` |
-| L2–L6 | wire parity, runtime parity with stubbed handlers, page parity, handler contract, renderer | planned |
+| L2 | wire parity: every component type's `preprocess` / `postprocess` against the shim's `_from_wire` / `_to_wire`, plus which wire-relevant configurations the catalog uses that no case covers | `zg/wire_*.py` |
+| L3–L6 | runtime parity with stubbed handlers, page parity, handler contract, renderer | planned |
 
 ## State
 

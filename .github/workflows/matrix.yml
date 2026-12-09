@@ -76,8 +76,36 @@ jobs:
           path: out/${{ matrix.package }}
           retention-days: 14
 
+  # L2: the wire format of every component type, against real Gradio's own preprocess/postprocess. Once per run, no extension code.
+  wire:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: rsxdalv/TTS-WebUI
+          ref: ${{ inputs.host_ref || 'main' }}
+          path: host
+          sparse-checkout: tts_webui
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-ci.txt
+      - run: pip install -r requirements-ci.txt
+      - run: |
+          mkdir -p wire
+          PYTHONPATH=host/tts_webui/zero_gradio/shim python zg/wire_run.py shim wire/shim.json
+          python zg/wire_run.py real wire/real.json
+          python zg/wire_compare.py wire/real.json wire/shim.json wire/wire.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wire
+          path: wire
+
   report:
-    needs: check
+    needs: [check, wire]
     if: always()
     runs-on: ubuntu-24.04
     steps:
@@ -86,8 +114,17 @@ jobs:
         with:
           pattern: result-*
           path: results
+      - uses: actions/download-artifact@v4
+        with:
+          name: wire
+          path: wire
       - run: python3 zg/aggregate.py results matrix
-      - run: cat matrix/matrix.md >> "$GITHUB_STEP_SUMMARY"
+      - run: python3 zg/wire_coverage.py results wire/wire.json matrix/wire-coverage.md
+      - run: cp wire/wire.md matrix/wire.md
+      - run: |
+          cat matrix/matrix.md >> "$GITHUB_STEP_SUMMARY"
+          echo >> "$GITHUB_STEP_SUMMARY"
+          cat matrix/wire.md matrix/wire-coverage.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: matrix
