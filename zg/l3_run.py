@@ -121,7 +121,7 @@ def input_value(c: dict, k: int, upload):
         f = upload(file_kind(p.get("file_types")))
         return [f] if p.get("file_count") == "multiple" else f
     if t == "dataframe":
-        return {"headers": ["a", "b"], "data": [[1, 2], [3 + k, 4]]}
+        return {"headers": ["a", "b"], "data": [[1, 2], [3 + k, 4]], "metadata": None}  # what the browser sends
     if t == "dataset":
         return 0
     return None  # state (a placeholder), video (needs ffmpeg), buttons, anything not an input
@@ -131,8 +131,14 @@ def effective(comp: dict, v):
     """What an answer does to its component: Gradio sends a full update (every prop, and the value), the shim the bare value or a
     partial update. Reduce both to the value plus the props that differ from what the component already has."""
     props = comp.get("props", {})
+    if comp.get("type") == "audio" and props.get("streaming"):
+        # Gradio delivers a streaming audio output as a live stream of chunks (HLS); the shim hands over the finished file.
+        # A known difference (listed in the report), not compared.
+        return {"known": "streaming audio output"}
     if isinstance(v, dict) and v.get("__type__") == "update":
-        eff = {k: x for k, x in v.items() if k != "__type__" and (k == "value" or wc.norm(x) != wc.norm(props.get(k)))}
+        # Gradio's /config holds the defaults the extension did not pass (visible is True); the shim's does not
+        defaults = {"visible": True}
+        eff = {k: x for k, x in v.items() if k != "__type__" and (k == "value" or wc.norm(x) != wc.norm(props.get(k, defaults.get(k))))}
         return wc.norm(eff)
     return wc.norm({"value": v})
 
