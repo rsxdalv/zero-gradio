@@ -11,6 +11,11 @@ The plan, the definition of "perfect" and the milestones are in [docs/PLAN.md](d
 | L1 | build parity: the config real Gradio builds equals the shim's | `zg/extract.py`, `zg/compare.py` |
 | L2–L6 | wire parity, runtime parity with stubbed handlers, page parity, handler contract, renderer | planned |
 
+## State
+
+Last matrix (2026-12-09, shim from `rsxdalv/TTS-WebUI` branch `claude/tender-darwin-4hy97a`): **55 of 55 buildable extensions pass L1**, 19 catalog entries have no public repo.
+Run the workflow with `host_ref` set to the TTS-WebUI ref whose shim you want to test; the nightly run uses `main`.
+
 ## The matrix (CI)
 
 `.github/workflows/matrix.yml` reads the live [extension catalog](https://github.com/rsxdalv/tts-webui-extension-catalog), and for each extension with a
