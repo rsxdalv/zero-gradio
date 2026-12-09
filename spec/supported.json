@@ -1,0 +1,8 @@
+{
+  "_comment": "Supported surface, copied by hand from tts_webui/zero_gradio/shim/gradio/__init__.py and frontend/src/zero-gradio/Renderer.tsx (TTS-WebUI). To be generated from those two, then it is the single source of truth.",
+  "shim_names": ["Markdown","HTML","Textbox","Number","Checkbox","Dropdown","Radio","Slider","Audio","File","JSON","Button","Row","Column","Group","Accordion","Tab","TabItem","Tabs","Blocks","Info","Warning","Error","Progress","update"],
+  "components": ["Markdown","HTML","Textbox","Number","Checkbox","Dropdown","Radio","Slider","Audio","File","JSON","Button","Row","Column","Group","Accordion","Tab","TabItem","Tabs"],
+  "renderer_types": ["row","column","group","form","accordion","tabs","tabitem","markdown","textbox","number","slider","checkbox","dropdown","radio","button","iconbutton","audio","file","json","html","gallery"],
+  "events": ["click","change","input","submit","select","blur","focus","upload","then","success"],
+  "needs_attention_flags": ["State","Examples","gr.skip","gr.render","gr.on","css=","js=","html script","elem_id","elem_classes","queue()","component **kwargs"]
+}

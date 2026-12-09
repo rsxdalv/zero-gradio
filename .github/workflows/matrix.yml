@@ -1,0 +1,94 @@
+name: matrix
+
+# Builds every public extension's Gradio tab under real Gradio and under the shim, without running a handler or loading a model,
+# and compares the two (L0 census, L1 build parity). The result is the matrix in the run's summary and the `matrix` artifact.
+# This executes each extension's import-time code (third-party code, in part): the job has a read-only token and no secrets.
+
+on:
+  workflow_dispatch:
+    inputs:
+      host_ref:
+        description: "rsxdalv/TTS-WebUI ref that supplies the shim and the tts_webui helpers"
+        default: main
+  schedule:
+    - cron: "17 3 * * *"
+  push:
+    branches: [main]
+    paths: ["zg/**", "spec/**", ".github/workflows/matrix.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: rsxdalv/tts-webui-extension-catalog
+          path: catalog
+      - id: plan
+        run: echo "matrix=$(python3 zg/plan_matrix.py catalog)" >> "$GITHUB_OUTPUT"
+
+  check:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: rsxdalv/TTS-WebUI
+          ref: ${{ inputs.host_ref || 'main' }}
+          path: host
+          sparse-checkout: tts_webui
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-ci.txt
+      - run: pip install -r requirements-ci.txt
+      - name: clone the extension
+        id: clone
+        continue-on-error: true
+        env:
+          REPO: ${{ matrix.repo }}
+          REF: ${{ matrix.ref }}
+          PKG: ${{ matrix.package }}
+        run: |
+          mkdir -p ext
+          git clone --depth 1 ${REF:+--branch "$REF"} "https://github.com/$REPO" "ext/$PKG"
+      - name: L0 + L1
+        env:
+          PKG: ${{ matrix.package }}
+        run: |
+          python zg/run_one.py --package "$PKG" --ext-dir "ext/$PKG" --host-dir host --out "out/$PKG" --timeout 300
+      - uses: actions/upload-artifact@v4
+        with:
+          name: result-${{ matrix.package }}
+          path: out/${{ matrix.package }}
+          retention-days: 14
+
+  report:
+    needs: check
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: result-*
+          path: results
+      - run: python3 zg/aggregate.py results matrix
+      - run: cat matrix/matrix.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: matrix
+          path: matrix

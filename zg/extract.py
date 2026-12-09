@@ -1,0 +1,53 @@
+"""L1 extract: build an extension's tab under whichever `gradio` is first on the path and dump its /config.
+
+    python extract.py <package> <out.json>
+
+Runs the extension's own `extension__tts_generation_webui()` inside `gr.Blocks()`. No handler is called and no model is loaded.
+Always writes <out.json> and exits 0: a build that fails is a result ({"ok": false, "error": ...}), not a crash.
+"""
+import importlib
+import json
+import os
+import sys
+import time
+import traceback
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# the one build-time call the host's helpers make to the Go core: hand its answer over instead (decorators: none)
+os.environ.setdefault("TTS_WEBUI_DECORATORS", json.dumps({"outer": {"extensions": []}, "inner": {"extensions": []}}))
+os.environ.pop("TTS_CORE_URL", None)
+
+
+def main(pkg: str, out: str) -> None:
+    t0 = time.time()
+    res: dict = {"package": pkg, "ok": False}
+    try:
+        import gradio as gr  # first: Gradio's own optional imports must fail normally
+        import stubs
+
+        stubs.install()
+        res["gradio"] = getattr(gr, "__version__", "?")
+        mod = importlib.import_module(f"{pkg}.main")
+        entry = getattr(mod, "extension__tts_generation_webui")
+        with gr.Blocks() as blocks:
+            entry()
+        cfg = blocks.get_config_file() if hasattr(blocks, "get_config_file") else blocks.config()
+        res.update(ok=True, config=json.loads(json.dumps(cfg, default=str)))
+    except BaseException as e:  # noqa: BLE001 - SystemExit from a module counts as a failed build too
+        tb = traceback.extract_tb(e.__traceback__)
+        where = next((f"{f.filename.split('site-packages/')[-1]}:{f.lineno}" for f in reversed(tb)), "")
+        res["error"] = {"type": type(e).__name__, "message": str(e)[:400], "where": where}
+    try:
+        import stubs
+
+        res["stubbed"] = list(stubs.STUBBED)
+    except Exception:  # noqa: BLE001
+        res["stubbed"] = []
+    res["seconds"] = round(time.time() - t0, 2)
+    with open(out, "w") as f:
+        json.dump(res, f, indent=1)
+    print(("ok " if res["ok"] else "FAIL ") + (res.get("error", {}).get("message", "") or f"{len(res['config']['components'])} components"))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1], sys.argv[2])

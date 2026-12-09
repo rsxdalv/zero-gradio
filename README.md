@@ -1,0 +1,30 @@
+# zero-gradio
+
+Convert and validate Gradio extension UIs (TTS WebUI) **without invoking a model**: the goal is to prove that the UI the shim serves
+and the frontend draws is equivalent to the UI real Gradio would serve, at every point where the two can be observed from outside.
+
+The plan, the definition of "perfect" and the milestones are in [docs/PLAN.md](docs/PLAN.md). Where it stands:
+
+| level | what | state |
+|---|---|---|
+| L0 | surface census (static, AST): every Gradio name an extension uses is in `spec/supported.json` | `zg/scan.py`, `zg/census.py` |
+| L1 | build parity: the config real Gradio builds equals the shim's | `zg/extract.py`, `zg/compare.py` |
+| L2–L6 | wire parity, runtime parity with stubbed handlers, page parity, handler contract, renderer | planned |
+
+## The matrix (CI)
+
+`.github/workflows/matrix.yml` reads the live [extension catalog](https://github.com/rsxdalv/tts-webui-extension-catalog), and for each extension with a
+public repo clones it, builds its tab under real Gradio 5 and under the shim (from `rsxdalv/TTS-WebUI`, `tts_webui/zero_gradio/shim`), and compares.
+Heavy imports (`torch`, ...) are stubbed (`zg/stubs.py`); no handler is called. The run summary is the matrix; the `matrix` artifact has `matrix.md` and `matrix.json`.
+It runs on demand, nightly, and when `zg/` or `spec/` change. It executes extension import-time code with a read-only token and no secrets.
+
+## Locally (one extension)
+
+```
+python -m venv .venv && .venv/bin/pip install -r requirements-ci.txt
+git clone --depth 1 https://github.com/rsxdalv/tts_webui_extension.kokoro ext/tts_webui_extension.kokoro
+git clone --depth 1 --filter=blob:none --sparse https://github.com/rsxdalv/TTS-WebUI host && git -C host sparse-checkout set tts_webui
+.venv/bin/python zg/run_one.py --package tts_webui_extension.kokoro --ext-dir ext/tts_webui_extension.kokoro --host-dir host --out out/kokoro
+```
+
+`zg/scan.py` and `zg/report_scan.py` are the whole-catalog static scan (`python -I zg/scan.py <dir of clones> scan.json`, then `python -I zg/report_scan.py scan.json`).
