@@ -13,11 +13,13 @@ import tempfile
 import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import gradio as gr  # noqa: E402
-import wire_cases as wc  # noqa: E402
-
 side = sys.argv[1]
 root = tempfile.mkdtemp(prefix="zg-wire-")
+# real Gradio copies an uploaded file into its own temp folder, which has to exist (a fresh machine has none)
+os.environ["GRADIO_TEMP_DIR"] = os.path.join(root, "gradio-tmp")
+os.makedirs(os.environ["GRADIO_TEMP_DIR"], exist_ok=True)
+import gradio as gr  # noqa: E402
+import wire_cases as wc  # noqa: E402
 captured: list[dict] = []
 
 if side == "shim":
