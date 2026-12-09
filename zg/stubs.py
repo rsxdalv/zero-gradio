@@ -119,8 +119,14 @@ class Stub(types.ModuleType):
         return False
 
 
+# Optional dependencies that libraries probe for ("is polars installed?") and then use as real types: never invent these.
+NEVER = {"polars", "pyarrow", "dask", "modin", "cudf"}
+
+
 class Finder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
     def find_spec(self, name, path, target=None):
+        if name.split(".")[0] in NEVER:
+            return None
         if name not in STUBBED:
             STUBBED.append(name)
         return importlib.machinery.ModuleSpec(name, self, is_package=True)
