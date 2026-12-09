@@ -24,9 +24,13 @@ def main(src, out):
     for r in rows:
         for k in r["l0"]["unsupported_names"]:
             gaps[k] += 1
+    l3v = collections.Counter((r.get("l3") or {}).get("verdict", "not run") for r in rows)
     L = [f"# zero-gradio matrix: {len(rows)} extensions", "", "## L1 build parity (real Gradio vs shim, no handler run)", ""]
     L += [f"- **{k}**: {v}" for k, v in sorted(verdicts.items(), key=lambda kv: (-kv[1], kv[0]))]
-    L += ["", "## Per extension", "", "| extension | bundled | L1 | components real/shim | events real/shim | implicit load real/shim | L0: names the shim lacks | built with | first problem |", "|---|---|---|---|---|---|---|---|---|"]
+    L += ["", "## L3 runtime parity (stubbed handlers, two calls per event, real Gradio vs shim)", ""]
+    L += [f"- **{k}**: {v}" for k, v in sorted(l3v.items(), key=lambda kv: (-kv[1], kv[0]))]
+    L += [f"- calls compared: {sum((r.get('l3') or {}).get('calls', 0) for r in rows)}"]
+    L += ["", "## Per extension", "", "| extension | bundled | L1 | components real/shim | events real/shim | implicit load real/shim | L0: names the shim lacks | built with | L3 | first problem |", "|---|---|---|---|---|---|---|---|---|---|"]
     for r in sorted(rows, key=lambda r: (r["l1"]["verdict"], r["package"])):
         l1, c = r["l1"], r["l1"].get("counts") or {}
         prob = ""
@@ -37,10 +41,15 @@ def main(src, out):
         elif l1["diffs"]:
             prob = l1["diffs"][0][:100]
         built = f"{l1.get('stub_mode') or '-'} stubs:{len(l1.get('stubbed') or [])} fakes:{len(l1.get('env_fakes') or [])}"
+        l3 = r.get("l3") or {}
+        l3cell = f"{l3['verdict']} ({l3['calls']} calls)" if l3 else "-"
+        if l3 and l3["verdict"] == "diff" and not prob:
+            d = l3["diffs"][0]
+            prob = f"L3 {d['where']} {d['field']}" if isinstance(d, dict) else f"L3 {d}"
         pair = lambda k: "/".join(map(str, c[k])) if k in c else ""
-        L.append("| {} | {} | {} | {} | {} | {} | {} | {} | {} |".format(
+        L.append("| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |".format(
             short(r["package"]), "yes" if r.get("bundled_ui") else "", l1["verdict"], pair("components"), pair("dependencies"),
-            pair("implicit_load"), ", ".join(r["l0"]["unsupported_names"]) or "-", built, prob.replace("|", "\\|")))
+            pair("implicit_load"), ", ".join(r["l0"]["unsupported_names"]) or "-", built, l3cell, prob.replace("|", "\\|")))
     L += ["", "## Names the shim lacks, by number of extensions that use them", ""]
     L += [f"- `{k}`: {v}" for k, v in sorted(gaps.items(), key=lambda kv: (-kv[1], kv[0]))] or ["- none"]
     d = collections.Counter()

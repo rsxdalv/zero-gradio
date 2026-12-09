@@ -14,6 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import census  # noqa: E402
 import compare  # noqa: E402
+import l3_compare  # noqa: E402
 
 
 def build(pkg, pythonpath, out, timeout, mode="strict"):
@@ -26,6 +27,25 @@ def build(pkg, pythonpath, out, timeout, mode="strict"):
         return {"package": pkg, "ok": False, "error": {"type": "Timeout", "message": f"build over {timeout}s", "where": ""}}
     except (OSError, ValueError) as e:
         return {"package": pkg, "ok": False, "error": {"type": type(e).__name__, "message": f"extract produced no result: {e}", "where": ""}}
+
+
+def run_l3(pkg, pythonpath_real, pythonpath_shim, out_dir, mode, timeout):
+    """L3: the same stubbed handlers and the same calls on real Gradio and on the shim, answers compared (l3_run.py, l3_compare.py)."""
+    sides = {}
+    for side, pp in (("real", pythonpath_real), ("shim", pythonpath_shim)):
+        out = os.path.join(out_dir, f"l3-{side}.json")
+        env = {**os.environ, "ZG_STUB_MODE": mode, "PYTHONPATH": os.pathsep.join(pp), "PYTHONDONTWRITEBYTECODE": "1", "HF_HUB_OFFLINE": "1"}
+        env.pop("TTS_CORE_URL", None)
+        try:
+            subprocess.run([sys.executable, os.path.join(HERE, "l3_run.py"), side, pkg, out], env=env, capture_output=True, text=True, timeout=timeout)
+            sides[side] = json.load(open(out))
+        except subprocess.TimeoutExpired:
+            sides[side] = {"ok": False, "error": {"type": "Timeout", "message": f"over {timeout}s", "where": ""}}
+        except (OSError, ValueError) as e:
+            sides[side] = {"ok": False, "error": {"type": type(e).__name__, "message": f"l3_run produced no result: {e}", "where": ""}}
+    res = l3_compare.compare(sides["real"], sides["shim"])
+    res["diffs"] = res["diffs"][:30]
+    return res
 
 
 def main():
@@ -70,8 +90,12 @@ def main():
     l1 = compare.compare(real, shim)
     l1["stub_mode"] = real.get("stub_mode")
     l1["env_fakes"] = sorted(set(real.get("env_fakes", [])) | set(shim.get("env_fakes", [])))
+    l3 = None
+    if l1["verdict"] == "pass":  # runtime parity needs a tab that builds the same on both sides
+        l3 = run_l3(a.package, [a.host_dir, a.ext_dir], [shim_dir, a.host_dir, a.ext_dir], a.out, l1.get("stub_mode") or "strict", 400)
     result = {
         "package": a.package,
+        "l3": l3,
         "gradio": real.get("gradio"),
         "bundled_ui": scan.get("bundled_ui", False),
         "l0": c0,
@@ -79,7 +103,7 @@ def main():
         "seconds": {"real": real.get("seconds"), "shim": shim.get("seconds")},
     }
     json.dump(result, open(os.path.join(a.out, "result.json"), "w"), indent=1)
-    print(a.package, "L0 unsupported:", list(c0["unsupported_names"]) or "-", "| L1:", l1["verdict"])
+    print(a.package, "L0 unsupported:", list(c0["unsupported_names"]) or "-", "| L1:", l1["verdict"], "| L3:", l3["verdict"] if l3 else "-")
 
 
 if __name__ == "__main__":

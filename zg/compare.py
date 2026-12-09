@@ -87,8 +87,13 @@ def compare(real: dict, shim: dict) -> dict:
     if len(rc) != len(sc):
         r["diffs"].append(f"component count: real {len(rc)}, shim {len(sc)}")
     defaults = collections.Counter()
+    passed = real.get("passed", {})
+    not_props = {"render", "key", "every", "inputs", "elem_id", "elem_classes", "interactive"}  # not in /config, or in it as Gradio's own
     for i in range(n):
         a, b = rc[i], sc[i]
+        for p in passed.get(str(a["id"]), []):  # the extension passed it, Gradio's config has it, the shim lost it
+            if p not in not_props and a["props"].get(p) is not None and p not in b["props"]:
+                r["diffs"].append(f"component {i} {a['type']}.{p}: passed by the extension, dropped by the shim")
         if a["type"] != b["type"]:
             r["diffs"].append(f"component {i}: real {a['type']}, shim {b['type']}; later components not compared")
             break

@@ -120,7 +120,8 @@ class Stub(types.ModuleType):
 
 
 # Optional dependencies that libraries probe for ("is polars installed?") and then use as real types: never invent these.
-NEVER = {"polars", "pyarrow", "dask", "modin", "cudf"}
+# and the platform-specific standard library, which a library checks for by catching ImportError (dateutil asks for winreg).
+NEVER = {"polars", "pyarrow", "dask", "modin", "cudf", "winreg", "_winreg", "msvcrt", "nt", "_winapi", "winsound", "_overlapped", "_wmi", "posix", "pwd", "grp", "fcntl", "termios", "resource", "readline"}
 
 
 class Finder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
@@ -138,5 +139,14 @@ class Finder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
         pass
 
 
+_FINDER = Finder()
+
+
 def install():
-    sys.meta_path.append(Finder())
+    sys.meta_path.append(_FINDER)
+
+
+def uninstall():
+    """The tab is built: from here on nothing may be invented (a server starting up probes for winreg, polars, ...)."""
+    if _FINDER in sys.meta_path:
+        sys.meta_path.remove(_FINDER)
