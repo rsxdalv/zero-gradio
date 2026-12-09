@@ -11,7 +11,8 @@ The plan, the definition of "perfect" and the milestones are in [docs/PLAN.md](d
 | L1 | build parity: the config real Gradio builds equals the shim's | `zg/extract.py`, `zg/compare.py` |
 | L2 | wire parity: every component type's `preprocess` / `postprocess` against the shim's `_from_wire` / `_to_wire`, plus which wire-relevant configurations the catalog uses that no case covers | `zg/wire_*.py` |
 | L3 | runtime parity: every handler replaced by a stub, the same calls on real Gradio (the browser's queue protocol) and the shim, answers, notices, progress and streamed parts compared | `zg/l3_*.py` |
-| L4–L6 | page parity, handler contract, renderer | planned |
+| L4 | page parity: each tab converted to a Bundled page by the host's own converter, built as an untrusted page, and every button pressed on the page and on the Mirror engine, calls and fields compared | `pages` job (TypeScript, in the host's frontend: `src/ext-pages/pageParity.ts`) |
+| L5–L6 | handler contract, renderer | planned |
 
 ## State
 

@@ -108,8 +108,47 @@ jobs:
           name: wire
           path: wire
 
+  # L4: each tab converted to a Bundled page (the host's own converter), the page built and checked as an untrusted page, and every button
+  # pressed on the page's logic and on the Mirror stage's engine with the same values and answers. TypeScript, in the host's frontend.
+  pages:
+    needs: check
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: rsxdalv/TTS-WebUI
+          ref: ${{ inputs.host_ref || 'main' }}
+          path: host
+          sparse-checkout: frontend
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: result-*
+          path: results
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: host/frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: host/frontend
+      - name: convert and compare every tab
+        working-directory: host/frontend
+        env:
+          ZG_L4_IN: ${{ github.workspace }}/results
+          ZG_L4_OUT: ${{ github.workspace }}/pages/l4.json
+        run: |
+          mkdir -p "${{ github.workspace }}/pages"
+          npx vitest run src/ext-pages/pageParity.test.ts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pages
+          path: pages
+
   report:
-    needs: [check, wire]
+    needs: [check, wire, pages]
     if: always()
     runs-on: ubuntu-24.04
     steps:
@@ -122,7 +161,11 @@ jobs:
         with:
           name: wire
           path: wire
-      - run: python3 zg/aggregate.py results matrix
+      - uses: actions/download-artifact@v4
+        with:
+          name: pages
+          path: pages
+      - run: python3 zg/aggregate.py results matrix pages/l4.json
       - run: python3 zg/wire_coverage.py results wire/wire.json matrix/wire-coverage.md
       - run: cp wire/wire.md matrix/wire.md
       - run: |
